@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>ช่วยจำแนกแยกขยะ — AR Hand Tracking</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config={theme:{extend:{fontFamily:{thai:["Kanit","sans-serif"]}}}};
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden}
+body{font-family:Kanit,sans-serif;background:#8bdcff;touch-action:none}
+button{font-family:inherit}
+#game{position:relative;width:100vw;height:100vh;overflow:hidden;background-image:linear-gradient(rgba(255,255,255,.03),rgba(255,255,255,.03)),url("https://i.postimg.cc/h49v5TrZ/4F13305E-D957-42A9-A4F4-E97E163FA3D3.png");background-size:cover;background-position:center;background-repeat:no-repeat}
+#game:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(8,35,55,.16),transparent 30%,rgba(20,75,50,.12));z-index:1}
+.glass{background:rgba(255,255,255,.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:2px solid #fff;box-shadow:0 7px 20px rgba(20,50,80,.16)}
+.title3d{text-shadow:0 3px 0 #36a55b,0 5px 0 #258044,0 9px 18px rgba(0,0,0,.24)}
+#cameraVideo{position:absolute;width:1px;height:1px;opacity:.02;left:-100px;top:-100px;pointer-events:none}
+#arCanvas{position:absolute;inset:0;width:100%;height:100%;z-index:35;pointer-events:none}
+#handImage{position:absolute;z-index:34;display:none;width:clamp(72px,10vw,145px);transform:translate(-50%,-50%);pointer-events:none;filter:drop-shadow(0 0 9px rgba(50,255,150,.9)) drop-shadow(0 10px 14px rgba(0,0,0,.22))}
+#handImage.active{display:block;animation:handFloat .9s ease-in-out infinite alternate}
+@keyframes handFloat{to{filter:drop-shadow(0 0 19px rgba(50,255,150,1)) drop-shadow(0 10px 18px rgba(0,0,0,.22))}}
+#cursor{position:absolute;z-index:37;width:46px;height:46px;display:none;transform:translate(-50%,-50%);border:4px solid #48ff98;border-radius:50%;box-shadow:0 0 0 5px rgba(72,255,152,.16),0 0 28px #48ff98,inset 0 0 10px #fff;pointer-events:none}
+#cursor:before{content:"";position:absolute;left:50%;top:50%;width:8px;height:8px;transform:translate(-50%,-50%);border-radius:50%;background:#fff;box-shadow:0 0 14px #fff}
+#cursor:after{content:"";position:absolute;inset:-11px;border:2px dashed rgba(255,255,255,.75);border-radius:50%;animation:spin 2s linear infinite}
+#cursor.grab{border-color:#ffe44e;box-shadow:0 0 0 7px rgba(255,228,78,.17),0 0 35px #ffe44e,inset 0 0 12px #fff}
+#cursor.grab:after{border-color:#ffe44e}
+@keyframes spin{to{transform:rotate(360deg)}}
+#handStatus{position:absolute;z-index:38;left:50%;top:15%;transform:translateX(-50%);padding:5px 12px;border-radius:999px;font-size:11px;font-weight:600;background:rgba(6,31,45,.76);color:#fff;border:1px solid rgba(255,255,255,.45);box-shadow:0 4px 15px rgba(0,0,0,.15);pointer-events:none}
+#bins{position:absolute;z-index:15;left:50%;top:50%;transform:translate(-50%,-50%);width:min(94vw,1200px);height:25vh;min-height:145px;display:grid;grid-template-columns:repeat(4,1fr);gap:clamp(12px,3vw,45px);align-items:end}
+.bin{position:relative;height:100%;display:flex;align-items:flex-end;justify-content:center;border-radius:30px;padding:0 4px 5px;transition:transform .18s,filter .18s}
+.bin img{width:100%;height:100%;object-fit:contain;object-position:center bottom;user-select:none;-webkit-user-drag:none;filter:drop-shadow(0 14px 10px rgba(0,0,0,.22))}
+.bin:after{content:"";position:absolute;left:8%;right:8%;bottom:-5px;height:10px;border-radius:50%;background:rgba(20,60,40,.22);filter:blur(5px);z-index:-1}
+.bin.hover{transform:translateY(-12px) scale(1.04);filter:drop-shadow(0 0 22px rgba(255,255,255,.8))}
+.bin.correct{animation:binCorrect .8s cubic-bezier(.2,1.5,.4,1)}
+.bin.wrong{animation:binWrong .6s linear}
+@keyframes binCorrect{25%{transform:scale(1.15) rotate(-3deg)}45%{transform:scale(.94) rotate(3deg)}70%{transform:scale(1.1)}}
+@keyframes binWrong{20%,60%{transform:translateX(-14px)}40%,80%{transform:translateX(14px)}}
+#trashZone{position:absolute;z-index:14;left:0;right:0;top:75%;bottom:0;pointer-events:none}
+.trash{position:absolute;width:clamp(65px,7vw,108px);height:clamp(65px,7vw,108px);display:flex;align-items:center;justify-content:center;user-select:none;transition:filter .18s,transform .18s;will-change:left,top,transform}
+.trashIcon{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:clamp(43px,5vw,72px);filter:drop-shadow(0 7px 5px rgba(0,0,0,.18))}
+.trashName{position:absolute;left:50%;top:calc(100% + 2px);transform:translateX(-50%);white-space:nowrap;padding:2px 9px;border:2px solid #fff;border-radius:999px;background:rgba(255,255,255,.92);box-shadow:0 3px 8px rgba(0,0,0,.14);color:#153b4f;font-size:clamp(9px,1vw,13px);font-weight:700}
+.trash.held{filter:drop-shadow(0 0 22px #ffe45c);transform:scale(1.14) rotate(-2deg);z-index:80}
+.trash.wrong{animation:trashWrong .48s linear}
+@keyframes trashWrong{20%{transform:translateX(-16px) rotate(-7deg)}40%{transform:translateX(13px) rotate(6deg)}60%{transform:translateX(-9px) rotate(-4deg)}80%{transform:translateX(6px) rotate(3deg)}}
+#toast{position:absolute;z-index:100;left:50%;top:37%;transform:translate(-50%,-50%) scale(.65);opacity:0;pointer-events:none;text-align:center;font-weight:900;font-size:clamp(25px,4vw,60px);color:#fff;text-shadow:0 5px 0 #ff5b37,0 10px 25px rgba(0,0,0,.3);white-space:nowrap}
+#toast.show{animation:toast .95s ease-out forwards}
+@keyframes toast{18%{opacity:1;transform:translate(-50%,-50%) scale(1.18) rotate(2deg)}70%{opacity:1;transform:translate(-50%,-60%) scale(1)}100%{opacity:0;transform:translate(-50%,-78%) scale(.85)}}
+.particle{position:absolute;z-index:90;pointer-events:none;font-size:clamp(18px,2vw,31px);animation:particle 1.1s cubic-bezier(.15,.75,.25,1) forwards}
+@keyframes particle{0%{opacity:1;transform:translate(0,0) scale(.3)}15%{opacity:1;transform:translate(var(--sx),var(--sy)) scale(1.2) rotate(20deg)}100%{opacity:0;transform:translate(var(--ex),var(--ey)) scale(.25) rotate(420deg)}}
+.ring{position:absolute;z-index:89;border-radius:50%;pointer-events:none;border:5px solid #7dffb1;box-shadow:0 0 0 7px rgba(125,255,177,.18),0 0 40px #7dffb1;animation:ring .75s ease-out forwards}
+@keyframes ring{0%{width:30px;height:30px;opacity:1;transform:translate(-50%,-50%) scale(.3)}100%{width:260px;height:260px;opacity:0;transform:translate(-50%,-50%) scale(1)}}
+.modalBack{background:rgba(6,27,48,.65);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px)}
+.modal{width:min(720px,92vw);max-height:90vh;overflow:auto;background:linear-gradient(145deg,#fff,#ecfff3);border:4px solid #fff;border-radius:30px;box-shadow:0 30px 70px rgba(0,0,0,.32)}
+.gameBtn{transition:transform .1s,box-shadow .1s;box-shadow:0 7px 0 rgba(25,126,72,.75),0 12px 24px rgba(0,0,0,.15)}
+.gameBtn:active{transform:translateY(5px) scale(.97);box-shadow:0 2px 0 rgba(25,126,72,.75)}
+#cameraBadge{position:absolute;right:10px;top:10px;z-index:50;padding:4px 8px;border-radius:999px;background:rgba(12,26,35,.65);color:#baffd2;font-size:9px;border:1px solid rgba(255,255,255,.5)}
+#loading{position:absolute;z-index:200;inset:0;display:flex;align-items:center;justify-content:center;background:#0a2537;color:white}
+.spinner{width:50px;height:50px;border:5px solid rgba(255,255,255,.25);border-top-color:#6dffad;border-radius:50%;animation:spin 1s linear infinite;margin:auto}
+@media(max-width:800px){#bins{top:48%;height:22vh;gap:4px;width:98vw}#trashZone{top:69%}#handStatus{top:16%}.bin{min-width:0}#cameraBadge{display:none}}
+</style>
+</head>
+<body>
+<div id="loading"><div class="text-center px-8"><div class="spinner"></div><div class="mt-4 text-lg font-bold">กำลังเตรียม AR Hand Tracking...</div><div class="text-xs opacity-70 mt-1">กรุณารอและอนุญาตการใช้กล้อง</div></div></div>
+
+<main id="game">
+<video id="cameraVideo" playsinline muted></video>
+<canvas id="arCanvas"></canvas>
+
+<div class="absolute top-1.5 left-2 right-2 z-40 flex items-start justify-between gap-2 pointer-events-none">
+  <div class="glass rounded-2xl px-2.5 py-1.5 pointer-events-auto">
+    <div class="text-[10px] sm:text-xs font-bold text-emerald-700">🌱 ช่วยจำแนกแยกขยะ</div>
+    <div class="text-[9px] sm:text-[11px] text-slate-600">กำมือ = หยิบ • แบมือ = ปล่อย</div>
+  </div>
+  <div class="flex items-center gap-1.5 pointer-events-auto">
+    <div class="glass rounded-2xl px-3 py-1.5 text-center"><div class="text-[9px] text-slate-500">คะแนน</div><div id="score" class="text-xl sm:text-2xl font-black text-orange-500">0</div></div>
+    <div class="glass rounded-2xl px-3 py-1.5 text-center hidden sm:block"><div class="text-[9px] text-slate-500">ถูกต้อง</div><div id="correctTop" class="text-xl sm:text-2xl font-black text-blue-500">0</div></div>
+    <button id="soundBtn" class="gameBtn glass rounded-2xl w-10 h-10 text-lg">🔊</button>
+    <button id="helpBtn" class="gameBtn glass rounded-2xl w-10 h-10 text-lg">?</button>
+    <button id="restartBtn" class="gameBtn glass rounded-2xl w-10 h-10 text-lg">↻</button>
+  </div>
+</div>
+
+<div id="cameraBadge">● AR CAMERA ACTIVE</div>
+<div id="handStatus">🖐️ กำลังค้นหามือ...</div>
+
+<div id="bins">
+  <div class="bin" data-type="organic"><img src="https://i.postimg.cc/ncFFS5Mj/r-pphaph-Codex-29-s-kh-2569-22-05-17.png" alt="ถังขยะอินทรีย์"></div>
+  <div class="bin" data-type="recycle"><img src="https://i.postimg.cc/FR0rwXjn/r-pphaph-Codex-29-s-kh-2569-22-03-39.png" alt="ถังขยะรีไซเคิล"></div>
+  <div class="bin" data-type="general"><img src="https://i.postimg.cc/wMV6T540/r-pphaph-Codex-29-s-kh-2569-22-05-13.png" alt="ถังขยะทั่วไป"></div>
+  <div class="bin" data-type="hazard"><img src="https://i.postimg.cc/02kkX3r4/r-pphaph-Codex-29-s-kh-2569-22-13-44.png" alt="ถังขยะอันตราย"></div>
+</div>
+
+<div id="trashZone"></div>
+<img id="handImage" src="https://i.postimg.cc/rwz8Mr1X/r-pphaph-Codex-29-s-kh-2569-22-32-35.png" alt="AR Hand">
+<div id="cursor"></div>
+<div id="message">ยกมือให้เห็นกล้อง แล้วใช้ปลายนิ้วชี้เลือกขยะ</div>
+<div id="toast"></div>
+
+<div id="startModal" class="absolute inset-0 z-[150] modalBack flex items-center justify-center p-4">
+<section class="modal p-5 sm:p-8 text-center">
+  <div class="text-4xl">♻️🖐️</div>
+  <h1 class="title3d text-3xl sm:text-5xl font-black text-emerald-700 mt-1">ช่วยจำแนกแยกขยะ</h1>
+  <p class="mt-3 text-sm sm:text-base text-slate-600">เกมการศึกษา AR ฝึกจำแนกขยะด้วยมือจริง<br><b>ชี้ → กำมือเพื่อหยิบ → ลากไปถัง → แบมือเพื่อปล่อย</b></p>
+  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-5 text-xs font-bold">
+    <div class="rounded-2xl bg-green-100 p-3">🟢 อินทรีย์</div><div class="rounded-2xl bg-yellow-100 p-3">🟡 รีไซเคิล</div>
+    <div class="rounded-2xl bg-blue-100 p-3">🔵 ทั่วไป</div><div class="rounded-2xl bg-red-100 p-3">🔴 อันตราย</div>
+  </div>
+  <button id="startBtn" class="gameBtn mt-6 w-full rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 text-white font-black text-xl py-3 border-2 border-white">▶ เริ่มภารกิจ</button>
+  <p class="text-[10px] text-slate-400 mt-3">กล้องใช้ตรวจจับตำแหน่งมือเท่านั้น • ไม่มี Backend</p>
+</section>
+</div>
+
+<div id="helpModal" class="hidden absolute inset-0 z-[160] modalBack flex items-center justify-center p-4">
+<section class="modal p-6 sm:p-8">
+  <h2 class="text-2xl sm:text-3xl font-black text-emerald-700">🖐️ วิธีเล่น</h2>
+  <div class="mt-4 space-y-2 text-sm text-slate-700">
+    <p>1. ยกมือหน้ากล้องจนเห็นวงแหวนเคอเซอร์</p><p>2. เลื่อนเคอเซอร์ไปที่ขยะ</p><p>3. <b>กำมือ</b>เพื่อหยิบขยะ</p>
+    <p>4. ลากขยะไปยังถังที่ถูกต้อง</p><p>5. <b>แบมือ</b>เพื่อปล่อย</p><p>6. ถูกต้อง <b class="text-emerald-600">+100</b> / ผิด <b class="text-red-600">-50</b></p>
+  </div>
+  <button id="closeHelp" class="gameBtn mt-5 w-full rounded-2xl bg-emerald-500 text-white font-bold py-2.5">เข้าใจแล้ว</button>
+</section>
+</div>
+
+<div id="resultModal" class="hidden absolute inset-0 z-[170] modalBack flex items-center justify-center p-4">
+<section class="modal p-6 sm:p-9 text-center">
+  <div class="text-5xl">🏆</div><h2 class="text-3xl sm:text-5xl font-black text-emerald-700 mt-1">ผู้ชนะ!</h2>
+  <p class="text-slate-600 mt-2">ยิ่งแยกถูก ยิ่งได้คะแนนมาก!</p>
+  <div class="grid grid-cols-2 gap-3 mt-5">
+    <div class="rounded-2xl bg-emerald-50 p-4"><div class="text-xs text-slate-500">คะแนน</div><div id="finalScore" class="text-4xl font-black text-orange-500">0</div></div>
+    <div class="rounded-2xl bg-blue-50 p-4"><div class="text-xs text-slate-500">แยกถูก</div><div id="finalCorrect" class="text-4xl font-black text-blue-500">0</div></div>
+  </div>
+  <p id="finalText" class="font-bold text-lg mt-4"></p>
+  <button id="againBtn" class="gameBtn mt-4 w-full rounded-2xl bg-gradient-to-b from-orange-400 to-orange-500 text-white font-black py-3 text-xl">🔄 เล่นอีกครั้ง</button>
+</section>
+</div>
+</main>
+
+<script>
+(()=>{"use strict";
+const CFG={correct:100,wrong:-50,spawnEvery:1500,maxTrash:3};
+const WASTES=[
+["เปลือกกล้วย","🍌","organic"],["เศษผลไม้","🍎","organic"],["เศษผัก","🥬","organic"],
+["ขวดพลาสติก","🧴","recycle"],["กล่องกระดาษ","📦","recycle"],["กระป๋อง","🥫","recycle"],
+["แก้วกาแฟ","☕","general"],["กล่องโฟม","🍱","general"],["ถุงพลาสติก","🛍️","recycle"],
+["ถ่านไฟฉาย","🔋","hazard"],["หลอดไฟ","💡","hazard"],["สเปรย์","🧯","hazard"],["แบตเตอรี่","🔋","hazard"]
+];
+const game=document.getElementById("game"),video=document.getElementById("cameraVideo"),canvas=document.getElementById("arCanvas"),ctx=canvas.getContext("2d");
+const hand=document.getElementById("handImage"),cursor=document.getElementById("cursor"),status=document.getElementById("handStatus"),zone=document.getElementById("trashZone"),bins=[...document.querySelectorAll(".bin")];
+let running=false,score=0,correct=0,attempts=0,held=null,hasHand=false,isFist=false,lastFist=false;
+let p={x:innerWidth/2,y:innerHeight/2},smooth={...p},landmarks=null,lastSpawn=0,sound=true,lastT=performance.now();
+
+function resize(){let d=Math.min(devicePixelRatio||1,2);canvas.width=innerWidth*d;canvas.height=innerHeight*d;canvas.style.width=innerWidth+"px";canvas.style.height=innerHeight+"px";ctx.setTransform(d,0,0,d,0,0)}
+addEventListener("resize",resize,{passive:true});resize();
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const D=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function screen(l){return{x:(1-l.x)*innerWidth,y:l.y*innerHeight}}
+
+function fist(l){
+ if(!l||l.length<21)return false;
+ const palm=l[9],scale=Math.max(D(l[5],l[17]),.03);
+ const folded=[8,12,16,20].filter(i=>D(l[i],palm)<scale*1.55).length>=3;
+ return folded&&D(l[4],l[9])<scale*1.7;
+}
+
+function say(text){
+ if(!sound||!("speechSynthesis"in window))return;
+ speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);
+ u.lang="th-TH";u.rate=.92;u.pitch=1.3;u.volume=.95;speechSynthesis.speak(u);
+}
+
+function toastText(t){
+ const el=document.getElementById("toast");el.textContent=t;el.classList.remove("show");void el.offsetWidth;el.classList.add("show");
+}
+
+function scoreUpdate(){document.getElementById("score").textContent=score;document.getElementById("correctTop").textContent=correct}
+
+function spawn(){
+ if(!running||document.querySelectorAll(".trash").length>=CFG.maxTrash)return;
+ const a=WASTES[Math.floor(Math.random()*WASTES.length)],el=document.createElement("div");
+ el.className="trash";el.dataset.type=a[2];el.dataset.name=a[0];el.innerHTML=`<div class="trashIcon">${a[1]}</div><div class="trashName">${a[0]}</div>`;
+ const r=zone.getBoundingClientRect(),w=Math.min(108,Math.max(65,innerWidth*.075));
+ el.style.width=w+"px";el.style.height=w+"px";el.style.left=clamp(Math.random()*(innerWidth-w),8,innerWidth-w-8)+"px";
+ el.style.top=Math.max(0,Math.random()*(Math.max(5,r.height-w-30)))+"px";zone.appendChild(el);say("ขยะ "+a[0]);
+}
+
+function nearest(x,y){
+ let best=null,bd=Infinity;
+ document.querySelectorAll(".trash").forEach(el=>{let r=el.getBoundingClientRect(),d=Math.hypot(r.left+r.width/2-x,r.top+r.height/2-y);if(d<Math.max(60,r.width*.8)&&d<bd){best=el;bd=d}});
+ return best;
+}
+function binAt(x,y){return bins.find(b=>{let r=b.getBoundingClientRect();return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom})||null}
+
+function pick(){
+ if(!running||held)return;
+ let el=nearest(smooth.x,smooth.y);if(!el)return;
+ held=el;el.classList.add("held");say("หยิบ "+el.dataset.name+" แล้วค่ะ");toastText("✋ หยิบได้แล้ว!");
+}
+function move(){
+ if(!held)return;let w=held.offsetWidth,h=held.offsetHeight;
+ held.style.left=clamp(smooth.x-w/2,5,innerWidth-w-5)+"px";held.style.top=clamp(smooth.y-h/2,75,innerHeight-h-8)+"px";
+}
+function fx(x,y){
+ let ring=document.createElement("div");ring.className="ring";ring.style.left=x+"px";ring.style.top=y+"px";game.appendChild(ring);setTimeout(()=>ring.remove(),800);
+ const s=["⭐","✨","🌟","🎉","💚","♻️"];
+ for(let i=0;i<26;i++){let q=document.createElement("div");q.className="particle";q.textContent=s[i%s.length];q.style.left=x+"px";q.style.top=y+"px";let a=Math.random()*Math.PI*2,d=80+Math.random()*230;q.style.setProperty("--sx",Math.cos(a)*20+"px");q.style.setProperty("--sy",Math.sin(a)*20+"px");q.style.setProperty("--ex",Math.cos(a)*d+"px");q.style.setProperty("--ey",Math.sin(a)*d+"px");game.appendChild(q);setTimeout(()=>q.remove(),1150)}
+}
+function release(){
+ if(!held)return;let el=held,target=binAt(smooth.x,smooth.y);attempts++;el.classList.remove("held");held=null;
+ if(target&&target.dataset.type===el.dataset.type){
+   score+=CFG.correct;correct++;scoreUpdate();target.classList.remove("correct");void target.offsetWidth;target.classList.add("correct");fx(smooth.x,smooth.y);
+   toastText("🎉 ถูกต้อง +100 คะแนน!");say("ถูกต้องค่ะ เก่งมาก");setTimeout(()=>el.remove(),120);
+ }else{
+   score+=CFG.wrong;scoreUpdate();if(target){target.classList.remove("wrong");void target.offsetWidth;target.classList.add("wrong")}
+   el.classList.add("wrong");toastText("❌ ลองใหม่อีกครั้งนะคะ");say("ลองใหม่อีกครั้งนะคะ");setTimeout(()=>el.remove(),500);
+ }
+}
+
+function handUI(){
+ if(!hasHand){cursor.style.display="none";hand.classList.remove("active");status.textContent="🖐️ กำลังค้นหามือ...";bins.forEach(b=>b.classList.remove("hover"));return}
+ cursor.style.display="block";hand.classList.add("active");cursor.classList.toggle("grab",isFist||!!held);
+ cursor.style.left=smooth.x+"px";cursor.style.top=smooth.y+"px";
+ if(landmarks){let w=screen(landmarks[0]);hand.style.left=(w.x+(smooth.x-w.x)*.42)+"px";hand.style.top=(w.y+(smooth.y-w.y)*.42)+"px"}
+ status.textContent=held?"✊ กำลังถือขยะ • ไปที่ถังที่ถูกต้อง":isFist?"✊ กำมือ = หยิบขยะ":"☝️ ชี้ = เลือกขยะ • แบมือ = ปล่อย";
+ bins.forEach(b=>b.classList.toggle("hover",!!held&&binAt(smooth.x,smooth.y)===b));
+}
+
+function results(res){
+ landmarks=res.multiHandLandmarks&&res.multiHandLandmarks[0]?res.multiHandLandmarks[0]:null;hasHand=!!landmarks;
+ if(landmarks){
+   let i=screen(landmarks[8]);smooth.x+=(i.x-smooth.x)*.42;smooth.y+=(i.y-smooth.y)*.42;p=i;isFist=fist(landmarks);
+   if(isFist&&!lastFist)pick();if(isFist&&held)move();if(!isFist&&lastFist&&held)release();
+ }
+ lastFist=isFist;handUI();
+}
+
+async function cameraStart(){
+ try{
+  const hands=new Hands({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`});
+  hands.setOptions({maxNumHands:1,modelComplexity:1,minDetectionConfidence:.62,minTrackingConfidence:.60});
+  hands.onResults(results);
+  const cam=new Camera(video,{onFrame:async()=>{await hands.send({image:video})},width:1280,height:720});
+  await cam.start();document.getElementById("loading").remove();status.textContent="🖐️ พร้อมแล้ว! ยกมือเข้ากล้อง";
+ }catch(e){console.error(e);document.getElementById("loading").innerHTML='<div class="text-center p-7"><div class="text-5xl">📷</div><h2 class="text-2xl font-black mt-3">เปิดกล้องไม่สำเร็จ</h2><p class="text-sm opacity-80 mt-2">กรุณาอนุญาต Camera และเปิดผ่าน HTTPS หรือ localhost</p><button onclick="location.reload()" class="mt-5 bg-emerald-500 px-6 py-3 rounded-2xl font-bold">ลองใหม่</button></div>'}
+}
+
+function reset(){
+ running=true;held=null;lastFist=false;isFist=false;document.querySelectorAll(".trash").forEach(x=>x.remove());
+ score=0;correct=0;attempts=0;scoreUpdate();lastSpawn=performance.now();spawn();setTimeout(spawn,550);say("เริ่มเกมค่ะ ช่วยจำแนกแยกขยะกันนะคะ");
+}
+function restart(){if(running)reset()}
+function loop(t){
+ if(running&&t-lastSpawn>CFG.spawnEvery){spawn();lastSpawn=t}
+ if(held&&isFist)move();requestAnimationFrame(loop)
+}
+document.getElementById("startBtn").onclick=()=>{document.getElementById("startModal").classList.add("hidden");reset()};
+document.getElementById("againBtn").onclick=()=>{document.getElementById("resultModal").classList.add("hidden");reset()};
+document.getElementById("restartBtn").onclick=restart;
+document.getElementById("soundBtn").onclick=()=>{sound=!sound;document.getElementById("soundBtn").textContent=sound?"🔊":"🔇";if(!sound&&"speechSynthesis"in window)speechSynthesis.cancel()};
+document.getElementById("helpBtn").onclick=()=>document.getElementById("helpModal").classList.remove("hidden");
+document.getElementById("closeHelp").onclick=()=>document.getElementById("helpModal").classList.add("hidden");
+
+/* Optional mouse fallback only for desktop testing; AR hand remains the primary controller. */
+game.addEventListener("pointermove",e=>{if(e.pointerType==="mouse"){smooth.x=e.clientX;smooth.y=e.clientY;handUI()}});
+game.addEventListener("pointerdown",e=>{if(e.pointerType==="mouse"&&!e.target.closest("button"))pick()});
+game.addEventListener("pointerup",e=>{if(e.pointerType==="mouse"&&held)release()});
+
+cameraStart();requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
