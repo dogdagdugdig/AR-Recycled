@@ -3,10 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>เกม AR: ช่วยจำแนกแยกขยะ</title>
+    <title>เกม AR: ช่วยจำแนกแยกขยะ (Motion Capture Skeleton)</title>
+    <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Kanit -->
     <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600;700&display=swap" rel="stylesheet">
     
+    <!-- MediaPipe Libraries -->
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
@@ -19,7 +22,7 @@
             padding: 0;
             overflow: hidden;
             background-color: #000;
-            touch-action: none; /* Prevent scroll on mobile */
+            touch-action: none;
         }
         
         .text-glow {
@@ -37,7 +40,6 @@
             box-shadow: inset 0 0 10px rgba(0,0,0,0.5);
         }
 
-        /* Animations for Trash Floating */
         @keyframes float {
             0% { transform: translateY(0px); }
             50% { transform: translateY(-8px); }
@@ -47,7 +49,6 @@
             animation: float 2.5s ease-in-out infinite;
         }
 
-        /* Over-the-top Effects */
         @keyframes megaSuccess {
             0% { transform: translate(-50%, -50%) scale(0.1) rotate(-15deg); opacity: 0; }
             50% { transform: translate(-50%, -50%) scale(1.5) rotate(10deg); opacity: 1; text-shadow: 0 0 50px #00ff00; }
@@ -90,7 +91,6 @@
             white-space: nowrap;
         }
 
-        /* Fade entry for trash */
         @keyframes fadeIn {
             from { opacity: 0; transform: scale(0.5); }
             to { opacity: 1; transform: scale(1); }
@@ -103,18 +103,24 @@
 <body>
 
     <div id="game-container" class="relative w-full h-screen">
+        <!-- 1. Background Image -->
         <img src="https://i.postimg.cc/h49v5TrZ/4F13305E-D957-42A9-A4F4-E97E163FA3D3.png" 
              class="absolute inset-0 w-full h-full object-cover z-0" alt="Background" />
         
+        <!-- 2. AR Camera Video (Faint) -->
         <video id="videoElement" 
                class="absolute inset-0 w-full h-full object-cover z-10 opacity-15" 
                autoplay playsinline></video>
         
+        <!-- Canvas for Neon Green Skeleton Motion Capture -->
+        <canvas id="output_canvas" class="absolute inset-0 w-full h-full z-25 pointer-events-none"></canvas>
+
+        <!-- 3. UI Layer (Top) -->
         <div class="absolute top-2 left-4 right-4 z-50 flex justify-between items-start pointer-events-none">
             <div class="text-left">
                 <h1 class="text-3xl md:text-5xl font-bold text-white text-glow mb-1 leading-tight">ช่วยจำแนก<br/>แยกขยะ</h1>
                 <p class="text-xs md:text-sm text-white font-semibold bg-black/50 px-2 py-1 rounded-md inline-block text-stroke shadow-lg border border-white/30">
-                    กำมือ = เก็บขยะ | แบมือ = ปล่อยลงถัง
+                    จีบนิ้ว (โป้ง+ชี้) = หยิบขยะ | แบมือ = ปล่อยลงถัง
                 </p>
             </div>
             <div class="bg-gradient-to-b from-white/90 to-white/70 px-4 py-2 md:px-6 md:py-3 rounded-2xl shadow-[0_0_15px_rgba(255,255,255,0.5)] border-2 border-blue-400">
@@ -124,6 +130,7 @@
             </div>
         </div>
 
+        <!-- 4. Start Overlay -->
         <div id="start-overlay" class="absolute inset-0 z-[200] bg-black/85 flex flex-col items-center justify-center backdrop-blur-sm">
             <h2 class="text-4xl md:text-6xl text-white font-bold mb-8 text-glow text-center leading-relaxed">
                 ยินดีต้อนรับสู่เกม<br/>ช่วยจำแนกแยกขยะ
@@ -131,30 +138,24 @@
             <button id="start-btn" class="px-10 py-5 bg-gradient-to-r from-pink-500 via-purple-500 to-indigo-500 text-white font-bold text-3xl rounded-full shadow-[0_0_30px_rgba(236,72,153,0.8)] btn-press transition-all duration-200 border-4 border-white/50 hover:scale-105">
                 เริ่มเล่นเกม 🎮
             </button>
-            <p class="text-white/70 mt-6 text-sm">* กรุณาอนุญาตให้ระบบเข้าถึงกล้องของคุณเพื่อตรวจจับมือ</p>
-            <p class="text-white/70 mt-2 text-sm text-center">หากมือไม่ตรงตำแหน่ง<br>ให้อิงจากภาพฝ่ามือในจอเป็นหลัก</p>
+            <p class="text-white/70 mt-6 text-sm">* กรุณาอนุญาตให้ระบบเข้าถึงกล้องของคุณเพื่อตรวจจับมือแบบ Motion Capture</p>
         </div>
 
-        <div id="bins-container" class="absolute top-[20%] md:top-[25%] left-0 w-full h-[25vh] flex justify-around items-end z-20 px-2 md:px-10">
-            </div>
+        <!-- 5. Bins Container -->
+        <div id="bins-container" class="absolute top-[20%] md:top-[25%] left-0 w-full h-[25vh] flex justify-around items-end z-20 px-2 md:px-10"></div>
 
+        <!-- 6. Trash Spawning Container -->
         <div id="trash-container" class="absolute bottom-[5%] left-0 w-full h-[25vh] z-30 flex justify-around items-center px-4">
             <div id="slot-0" class="relative w-24 h-24 flex justify-center items-center"></div>
             <div id="slot-1" class="relative w-24 h-24 flex justify-center items-center"></div>
             <div id="slot-2" class="relative w-24 h-24 flex justify-center items-center"></div>
         </div>
 
-        <img id="hand-cursor" 
-             src="https://i.postimg.cc/rwz8Mr1X/r-pphaph-Codex-29-s-kh-2569-22-32-35.png" 
-             class="absolute w-24 h-24 md:w-32 md:h-32 object-contain z-50 hidden pointer-events-none origin-center drop-shadow-[0_0_15px_rgba(255,255,255,0.8)] transition-transform duration-75" />
-             
+        <!-- 7. Effects Container -->
         <div id="effects-layer" class="absolute inset-0 pointer-events-none z-[100] overflow-hidden"></div>
     </div>
 
     <script>
-        /* =========================================
-           Game Configuration & Data
-        ========================================= */
         const BINS_DATA = [
             { id: 'organic', name: 'ขยะอินทรีย์', url: 'https://i.postimg.cc/ncFFS5Mj/r-pphaph-Codex-29-s-kh-2569-22-05-17.png' },
             { id: 'recycle', name: 'ถังขยะรีไซเคิล', url: 'https://i.postimg.cc/FR0rwXjn/r-pphaph-Codex-29-s-kh-2569-22-03-39.png' },
@@ -177,20 +178,17 @@
             { type: 'hazardous', name: 'กระป๋องสเปรย์', icon: '🧴' }
         ];
 
-        /* =========================================
-           Game State Variables
-        ========================================= */
         let score = 0;
         let isGameRunning = false;
         let grabbedItem = null;
-        let activeTrashes = [null, null, null]; // Max 3 items in 3 slots
+        let activeTrashes = [null, null, null];
         
-        // DOM Elements
         const binsContainer = document.getElementById('bins-container');
         const scoreDisplay = document.getElementById('score-display');
-        const handCursor = document.getElementById('hand-cursor');
         const effectsLayer = document.getElementById('effects-layer');
         const videoElement = document.getElementById('videoElement');
+        const canvasElement = document.getElementById('output_canvas');
+        const canvasCtx = canvasElement.getContext('2d');
         const startOverlay = document.getElementById('start-overlay');
         const startBtn = document.getElementById('start-btn');
         const slots = [
@@ -199,18 +197,13 @@
             document.getElementById('slot-2')
         ];
 
-        // System Variables
         let synth = window.speechSynthesis;
         let isVoiceReady = false;
 
-        /* =========================================
-           Initialization Functions
-        ========================================= */
         function initGame() {
             renderBins();
             startBtn.addEventListener('click', startGame);
             
-            // Warm up speech synthesis on interaction
             if(synth) {
                 let u = new SpeechSynthesisUtterance('');
                 synth.speak(u);
@@ -226,7 +219,6 @@
                 binDiv.innerHTML = `
                     <img src="${bin.url}" class="h-full object-contain drop-shadow-2xl" id="bin-${bin.id}" />
                 `;
-                // Store bin bounds logic dynamically later
                 binsContainer.appendChild(binDiv);
             });
         }
@@ -236,80 +228,52 @@
             isGameRunning = true;
             
             speakText("ยินดีต้อนรับสู่เกมช่วยจำแนกแยกขยะค่ะ");
-            
-            // Start Camera & MediaPipe
             await startHandTracking();
-            
-            // Start Game Loop using requestAnimationFrame structure
             gameLoop();
         }
 
-        /* =========================================
-           Text-to-Speech (TTS)
-        ========================================= */
         function speakText(text) {
             if (!isVoiceReady) return;
-            // Cancel previous speech if needed to avoid overlapping
             synth.cancel();
-            
             const utterance = new SpeechSynthesisUtterance(text);
             utterance.lang = 'th-TH';
-            utterance.pitch = 1.4; // Bright, cute, higher pitch
-            utterance.rate = 1.1; // Slightly faster for energy
+            utterance.pitch = 1.4;
+            utterance.rate = 1.1;
             synth.speak(utterance);
         }
 
-        /* =========================================
-           Spawning & Managing Trash
-        ========================================= */
         function spawnTrashLoop() {
             if (!isGameRunning) return;
-            
             for (let i = 0; i < 3; i++) {
-                if (activeTrashes[i] === null) {
-                    // 50% chance to spawn if slot is empty every check to make it feel natural
-                    if (Math.random() > 0.5) {
-                        createTrash(i);
-                    }
+                if (activeTrashes[i] === null && Math.random() > 0.5) {
+                    createTrash(i);
                 }
             }
         }
 
         function createTrash(slotIndex) {
             const randomData = TRASH_DB[Math.floor(Math.random() * TRASH_DB.length)];
-            
             const trashEl = document.createElement('div');
-            // 'absolute' initially for drag, but starts inside a relative slot
             trashEl.className = `absolute flex flex-col items-center justify-center floating-item fade-in z-30 cursor-pointer`;
-            
-            // Visual using emoji and text
             trashEl.innerHTML = `
                 <div class="text-6xl md:text-7xl drop-shadow-[0_5px_5px_rgba(0,0,0,0.5)]">${randomData.icon}</div>
                 <div class="mt-1 text-sm md:text-xl font-bold text-stroke bg-white/50 px-2 py-1 rounded-lg">${randomData.name}</div>
             `;
             
-            // Save metadata
             trashEl.dataset.type = randomData.type;
             trashEl.dataset.slot = slotIndex;
-            
             slots[slotIndex].appendChild(trashEl);
             
-            const trashObj = {
+            activeTrashes[slotIndex] = {
                 element: trashEl,
                 type: randomData.type,
                 slotIndex: slotIndex,
                 isGrabbed: false
             };
             
-            activeTrashes[slotIndex] = trashObj;
-            
-            // Announce what appeared
             speakText("ขยะ " + randomData.name + " ค่ะ");
         }
 
-        /* =========================================
-           Hand Tracking Logic (MediaPipe)
-        ========================================= */
         async function startHandTracking() {
             const hands = new Hands({locateFile: (file) => {
                 return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
@@ -317,7 +281,7 @@
             
             hands.setOptions({
                 maxNumHands: 1,
-                modelComplexity: 0, // Faster on mobile
+                modelComplexity: 0,
                 minDetectionConfidence: 0.65,
                 minTrackingConfidence: 0.65
             });
@@ -330,7 +294,7 @@
                 },
                 width: 1280,
                 height: 720,
-                facingMode: "user" // Front camera
+                facingMode: "user"
             });
             
             camera.start();
@@ -339,63 +303,112 @@
         function onResults(results) {
             if (!isGameRunning) return;
 
+            // Resize canvas to window size match
+            if (canvasElement.width !== window.innerWidth || canvasElement.height !== window.innerHeight) {
+                canvasElement.width = window.innerWidth;
+                canvasElement.height = window.innerHeight;
+            }
+
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
             if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
                 const landmarks = results.multiHandLandmarks[0];
                 
-                // Front camera is mirrored physically, so flip X
-                // Map normalized coords [0-1] to screen dimensions
-                const x = (1 - landmarks[9].x) * window.innerWidth; 
-                const y = landmarks[9].y * window.innerHeight;
-                
-                updateHandCursor(x, y);
+                // Mirror coordinates horizontally for front-facing camera alignment
+                const mirroredLandmarks = landmarks.map(pt => ({
+                    x: 1.0 - pt.x,
+                    y: pt.y,
+                    z: pt.z
+                }));
 
-                // Detect Grab (Distance between Thumb tip [4] and Index tip [8])
-                const thumb = landmarks[4];
-                const index = landmarks[8];
+                // Draw Custom Neon Skeleton & Glowing Joints
+                drawNeonSkeleton(mirroredLandmarks);
+
+                // Index finger tip [8] and Thumb tip [4] interaction center
+                const thumb = mirroredLandmarks[4];
+                const index = mirroredLandmarks[8];
                 
-                // Euclidean distance in normalized space
+                const x = (index.x + thumb.x) / 2 * canvasElement.width;
+                const y = (index.y + thumb.y) / 2 * canvasElement.height;
+
                 const dist = Math.sqrt(Math.pow(thumb.x - index.x, 2) + Math.pow(thumb.y - index.y, 2));
-                const isGrabbing = dist < 0.07; // Grab threshold
+                const isGrabbing = dist < 0.08; // Grab check threshold
+
+                // Draw Rings at Thumb & Index tips (Yellow if grabbing, Neon Green if open)
+                drawFingertipRings(thumb, index, isGrabbing);
 
                 handleGameInteraction(x, y, isGrabbing);
             } else {
-                // Hand lost
-                handCursor.style.display = 'none';
                 if (grabbedItem) {
-                    dropTrash(null, null); // Drop in place/fail
+                    dropTrash(null, false);
                 }
             }
+            canvasCtx.restore();
         }
 
-        function updateHandCursor(x, y) {
-            handCursor.style.display = 'block';
-            // Center the image on the palm
-            handCursor.style.left = `${x - handCursor.offsetWidth / 2}px`;
-            handCursor.style.top = `${y - handCursor.offsetHeight / 2}px`;
+        function drawNeonSkeleton(landmarks) {
+            const w = canvasElement.width;
+            const h = canvasElement.height;
+
+            // Connections for MediaPipe Hands
+            const CONNECTIONS = [
+                [0,1],[1,2],[2,3],[3,4],         // Thumb
+                [0,5],[5,6],[6,7],[7,8],         // Index
+                [5,9],[9,10],[10,11],[11,12],    // Middle
+                [9,13],[13,14],[14,15],[15,16],  // Ring
+                [13,17],[17,18],[18,19],[19,20], // Pinky
+                [0,17]                           // Palm base
+            ];
+
+            // Draw Skeleton Lines (Neon Green with glow)
+            canvasCtx.strokeStyle = '#00ff66';
+            canvasCtx.lineWidth = 4;
+            canvasCtx.shadowColor = '#00ff66';
+            canvasCtx.shadowBlur = 15;
+
+            CONNECTIONS.forEach(([i, j]) => {
+                const p1 = landmarks[i];
+                const p2 = landmarks[j];
+                canvasCtx.beginPath();
+                canvasCtx.moveTo(p1.x * w, p1.y * h);
+                canvasCtx.lineTo(p2.x * w, p2.y * h);
+                canvasCtx.stroke();
+            });
+
+            // Draw Glowing Joint Circles
+            canvasCtx.fillStyle = '#ffffff';
+            landmarks.forEach((pt, index) => {
+                canvasCtx.beginPath();
+                // Make wrist and fingertips slightly larger
+                const radius = (index === 4 || index === 8 || index === 0) ? 6 : 4;
+                canvasCtx.arc(pt.x * w, pt.y * h, radius, 0, 2 * Math.PI);
+                canvasCtx.fill();
+            });
+            canvasCtx.shadowBlur = 0; // Reset shadow
         }
 
-        /* =========================================
-           Interaction & Physics Math
-        ========================================= */
-        function handleGameInteraction(x, y, isGrabbing) {
-            if (isGrabbing) {
-                // Change cursor style to indicate grab
-                handCursor.style.transform = 'scale(0.85)';
-                
-                if (!grabbedItem) {
-                    checkGrab(x, y);
-                } else {
-                    // Update grabbed item position to follow hand exactly
-                    moveGrabbedItem(x, y);
-                }
-            } else {
-                // Open hand
-                handCursor.style.transform = 'scale(1)';
-                
-                if (grabbedItem) {
-                    checkDrop(x, y);
-                }
-            }
+        function drawFingertipRings(thumb, index, isGrabbing) {
+            const w = canvasElement.width;
+            const h = canvasElement.height;
+            const ringColor = isGrabbing ? '#facc15' : '#00ff66'; // Yellow when grabbing, Neon Green when open
+
+            canvasCtx.strokeStyle = ringColor;
+            canvasCtx.lineWidth = 4;
+            canvasCtx.shadowColor = ringColor;
+            canvasCtx.shadowBlur = 20;
+
+            // Thumb ring
+            canvasCtx.beginPath();
+            canvasCtx.arc(thumb.x * w, thumb.y * h, 14, 0, 2 * Math.PI);
+            canvasCtx.stroke();
+
+            // Index ring
+            canvasCtx.beginPath();
+            canvasCtx.arc(index.x * w, index.y * h, 14, 0, 2 * Math.PI);
+            canvasCtx.stroke();
+
+            canvasCtx.shadowBlur = 0;
         }
 
         function getCenterRect(element) {
@@ -412,27 +425,35 @@
             };
         }
 
+        function handleGameInteraction(x, y, isGrabbing) {
+            if (isGrabbing) {
+                if (!grabbedItem) {
+                    checkGrab(x, y);
+                } else {
+                    moveGrabbedItem(x, y);
+                }
+            } else {
+                if (grabbedItem) {
+                    checkDrop(x, y);
+                }
+            }
+        }
+
         function checkGrab(handX, handY) {
             for (let i = 0; i < 3; i++) {
                 const item = activeTrashes[i];
                 if (item && !item.isGrabbed) {
                     const rect = getCenterRect(item.element);
-                    // Collision detection based on radius
                     const dist = Math.sqrt(Math.pow(handX - rect.x, 2) + Math.pow(handY - rect.y, 2));
                     
-                    // If hand is within 80px of the center of trash
-                    if (dist < 80) {
+                    if (dist < 90) {
                         grabbedItem = item;
                         item.isGrabbed = true;
                         
-                        // Detach from slot container and append to body for absolute dragging
-                        const rectBefore = item.element.getBoundingClientRect();
                         document.body.appendChild(item.element);
-                        
                         item.element.style.position = 'absolute';
                         item.element.classList.remove('floating-item');
                         
-                        // Speak out the grabbed item name again for reinforcement
                         speakText("หยิบ " + item.element.querySelector('div:last-child').innerText);
                         break;
                     }
@@ -442,7 +463,6 @@
 
         function moveGrabbedItem(x, y) {
             if (!grabbedItem) return;
-            // Center trash on hand
             grabbedItem.element.style.left = `${x - grabbedItem.element.offsetWidth / 2}px`;
             grabbedItem.element.style.top = `${y - grabbedItem.element.offsetHeight / 2}px`;
         }
@@ -451,12 +471,10 @@
             let droppedOnBinId = null;
             let droppedOnBinObj = null;
 
-            // Check collision with all 4 bins
             BINS_DATA.forEach(bin => {
                 const binImg = document.getElementById(`bin-${bin.id}`);
                 const binRect = getCenterRect(binImg);
                 
-                // Bounding box collision for easier dropping
                 if (handX > binRect.left && handX < binRect.right &&
                     handY > binRect.top && handY < binRect.bottom) {
                     droppedOnBinId = bin.id;
@@ -465,10 +483,8 @@
             });
 
             if (droppedOnBinId) {
-                // Dropped on a bin!
                 evaluateDrop(droppedOnBinId, droppedOnBinObj);
             } else {
-                // Dropped outside, reset position
                 dropTrash(null, false);
             }
         }
@@ -479,17 +495,14 @@
             const isCorrect = grabbedItem.type === binId;
             
             if (isCorrect) {
-                // Correct!
                 updateScore(100);
                 speakText("ถูกต้องแล้วค่ะ เก่งมาก");
                 showEffect(binElement, true);
                 removeGrabbedItem();
             } else {
-                // Incorrect!
                 updateScore(-50);
                 speakText("ลองใหม่อีกครั้งนะคะ");
                 showEffect(binElement, false);
-                // Return item to slot
                 dropTrash(null, false); 
             }
         }
@@ -498,7 +511,6 @@
             if (!grabbedItem) return;
             
             if (isCorrect === false) {
-                // Return to original slot
                 const slotIndex = grabbedItem.slotIndex;
                 const slot = slots[slotIndex];
                 
@@ -515,25 +527,16 @@
 
         function removeGrabbedItem() {
             if (!grabbedItem) return;
-            
-            // Remove from DOM
             grabbedItem.element.remove();
-            
-            // Clear from active array
             activeTrashes[grabbedItem.slotIndex] = null;
             grabbedItem = null;
         }
 
-        /* =========================================
-           Visual & Score Effects
-        ========================================= */
         function updateScore(points) {
             score += points;
-            // Prevent negative score
             if (score < 0) score = 0;
             scoreDisplay.innerText = score;
             
-            // Pop effect on score
             scoreDisplay.parentElement.style.transform = 'scale(1.2)';
             setTimeout(() => {
                 scoreDisplay.parentElement.style.transform = 'scale(1)';
@@ -542,7 +545,6 @@
 
         function showEffect(targetElement, isSuccess) {
             const rect = getCenterRect(targetElement);
-            
             const effectEl = document.createElement('div');
             effectEl.style.left = `${rect.x}px`;
             effectEl.style.top = `${rect.y}px`;
@@ -556,30 +558,19 @@
             }
             
             effectsLayer.appendChild(effectEl);
-            
-            // Remove after animation (1.5s)
-            setTimeout(() => {
-                effectEl.remove();
-            }, 1500);
+            setTimeout(() => effectEl.remove(), 1500);
         }
 
-        /* =========================================
-           Game Loop (60 FPS Management)
-        ========================================= */
         let lastSpawnTime = 0;
         function gameLoop(timestamp) {
-            // Spawn logic roughly every 3 seconds
             if (timestamp - lastSpawnTime > 3000) {
                 spawnTrashLoop();
                 lastSpawnTime = timestamp;
             }
-            
             requestAnimationFrame(gameLoop);
         }
 
-        // Boot
         window.addEventListener('DOMContentLoaded', initGame);
-
     </script>
 </body>
 </html>
